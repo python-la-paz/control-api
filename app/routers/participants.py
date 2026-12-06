@@ -18,7 +18,10 @@ from app.services.combo import RedeemComboService
 from app.services.control import ControlService
 from app.services.gift import RedeemGiftService
 from app.services.meal import RedeemMealService
-from app.services.participant import ParticipantService
+from app.services.participant import (
+    ParticipantService,
+    participant_from_registration_data,
+)
 from app.services.point import PointService
 from app.services.special_point import SpecialPointService
 from app.utils.mongo_validator import PyObjectId
@@ -292,22 +295,7 @@ async def get_participant_ci(
         response = requests.post(APP_USERS_API_URL + f"/{ci}", headers=headers)
         if response.status_code == 200:
             data = response.json()
-            parti = ParticipantInDB(
-                mail=data["email"],
-                name=data["given_name"] + " " + data["family_name"],
-                #'birthday': '2003-06-17T04:00:00'
-                birthday=datetime.strptime(data["birthday"].split("T")[0], "%Y-%m-%d"),
-                gender=data["gender"],
-                ci=data["dni"],
-                profession=data["profession"],
-                work_place=data["place_profession"],
-                residence_place=data["residence"],
-                photo=data["picture"],
-                phone=data["phone"],
-                t_shirt_size="",
-                food_restrictions="",
-            )
-            parti.id = PyObjectId(data["_id"])
+            parti = participant_from_registration_data(data)
             ids = ParticipantService.insert_many([parti], delete_id=False)
             logger.info("Participant imported with ID: %s", ids)
             find = ParticipantService.get_by_control_ci(ci)

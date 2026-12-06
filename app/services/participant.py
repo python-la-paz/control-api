@@ -7,6 +7,28 @@ from app.models.participant import ParticipantInDB
 from app.utils.mongo_validator import PyObjectId
 
 
+def participant_from_registration_data(data: dict) -> ParticipantInDB:
+    participant = ParticipantInDB(
+        mail=data["email"],
+        name=data["given_name"] + " " + data["family_name"],
+        birthday=datetime.combine(
+            date.fromisoformat(data["birthday"].split("T")[0]),
+            datetime.min.time(),
+        ),
+        gender=data["gender"],
+        ci=data["dni"],
+        profession=data["profession"],
+        work_place=data["place_profession"],
+        residence_place=data["residence"],
+        photo=data["picture"],
+        phone=data["phone"],
+        t_shirt_size="",
+        food_restriction="",
+    )
+    participant.id = PyObjectId(data["_id"])
+    return participant
+
+
 class ParticipantService:
     TABLE = db.participants
     REVOKE_TABLE = db.revoke
