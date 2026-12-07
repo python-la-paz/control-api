@@ -78,7 +78,7 @@ async def self_service_registration(register: SelfServiceRegisterRequest):
             logger.exception("Event registration service request failed")
             return HTMLResponse(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                content="Event registration service unavailable",
+                content="Participant not found or CI and birthday do not match.",
             )
         if response.status_code == status.HTTP_404_NOT_FOUND:
             return HTMLResponse(
