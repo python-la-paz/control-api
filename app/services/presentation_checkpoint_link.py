@@ -75,6 +75,14 @@ class PresentationCheckpointLinkService:
         return [PresentationCheckpointLinkInDB(**item) for item in items]
 
     @classmethod
+    def get_by_presentation(
+        cls,
+        id_presentation: PyObjectId,
+    ) -> list[PresentationCheckpointLinkInDB]:
+        items = cls.TABLE.find({"presentation": id_presentation, "disabled": False})
+        return [PresentationCheckpointLinkInDB(**item) for item in items]
+
+    @classmethod
     def get_by_code(cls, code: str) -> PresentationCheckpointLinkInDB | None:
         item = cls.TABLE.find_one({"code": code, "disabled": False})
         if item is not None:
