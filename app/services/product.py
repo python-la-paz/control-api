@@ -3,7 +3,7 @@ from datetime import datetime
 from pymongo.collection import ReturnDocument
 
 from app.core.database import db
-from app.models.product import DiscountCode, ProductInDB
+from app.models.product import DiscountCode, DiscountCodeInput, ProductInDB
 from app.utils.mongo_validator import PyObjectId
 
 
@@ -113,18 +113,25 @@ class ProductService:
         )
 
     @classmethod
-    def add_codes(cls, id: PyObjectId, codes: list[str]) -> ProductInDB | None:
+    def add_codes(
+        cls,
+        id: PyObjectId,
+        codes: list[str | DiscountCodeInput],
+    ) -> ProductInDB | None:
         item = cls.TABLE.find_one({"_id": id, "disabled": False})
         if item is None:
             return None
         current = item.get("discount_codes", [])
         existing = {c["code"] for c in current}
         new_codes = []
-        for code in codes:
+        for i in codes:
+            code = i.code if isinstance(i, DiscountCodeInput) else i
+            image = i.image if isinstance(i, DiscountCodeInput) else None
             code = code.strip()
+            image = image.strip() or None if image else None
             if code and code not in existing:
                 existing.add(code)
-                new_codes.append(DiscountCode(code=code).dict())
+                new_codes.append(DiscountCode(code=code, image=image).dict())
         if item.get("stock") is None:
             available = sum(1 for c in current if c.get("assigned_to") is None)
             cls.TABLE.update_one(

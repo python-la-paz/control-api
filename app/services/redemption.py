@@ -134,4 +134,17 @@ def send_redeem_email(
         lines.append(f"Tu código: {discount_code}")
     if download_url:
         lines.append(f"Descarga tu archivo aquí: {download_url}")
-    send_email(participant.mail, f"Tu canje: {product.name}", "\n".join(lines))
+    discount_code_image = next(
+        (
+            code.image
+            for code in product.discount_codes
+            if code.code == discount_code and code.image
+        ),
+        None,
+    )
+    send_email(
+        participant.mail,
+        f"Tu canje: {product.name}",
+        "\n".join(lines),
+        image_url=discount_code_image,
+    )

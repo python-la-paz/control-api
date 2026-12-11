@@ -22,6 +22,7 @@ from app.models.participant import (
     SelfServiceResult,
 )
 from app.models.point import PointInDB
+from app.models.product import ProductInDB
 from app.services.control import ControlService
 from app.services.gift import GiftService
 from app.services.location import LocationService
@@ -40,10 +41,28 @@ from app.services.redemption import (
     send_redeem_email,
 )
 from app.utils.control_code_generator import generate_name
+from app.utils.mailer import download_image_as_data_uri
 from app.utils.qr_generator import qr_to_base64
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+async def _get_discount_code_image(
+    product: ProductInDB,
+    discount_code: str | None,
+) -> str | None:
+    image_url = next(
+        (
+            code.image.strip()
+            for code in product.discount_codes
+            if code.code == discount_code and code.image and code.image.strip()
+        ),
+        None,
+    )
+    if image_url is None:
+        return None
+    return await run_in_threadpool(download_image_as_data_uri, image_url)
 
 
 @router.post("/registration", response_model=SelfServiceParticipant)
@@ -417,6 +436,7 @@ async def self_service_redeem_reward(
         message="Reward redeemed",
         product_name=product.name,
         discount_code=redeem.discount_code,
+        image=await _get_discount_code_image(product, redeem.discount_code),
         download_url=redeem.download_url,
     )
 
@@ -473,5 +493,6 @@ async def self_service_redeem_gift(
         message="Gift redeemed",
         product_name=product.name,
         discount_code=redeem.discount_code,
+        image=await _get_discount_code_image(product, redeem.discount_code),
         download_url=redeem.download_url,
     )
