@@ -1,9 +1,15 @@
 import logging
-from datetime import datetime
+from datetime import date, datetime
+from urllib.parse import quote
 
+import requests
+from bson.errors import InvalidId
 from fastapi import APIRouter, BackgroundTasks, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
+from pydantic import ValidationError
 
+from app.core.configuration import APP_USERS_API_TOKEN, APP_USERS_API_URL
 from app.models.control import ControlInDB
 from app.models.gift import SelfServiceGift
 from app.models.participant import (
@@ -16,10 +22,14 @@ from app.models.participant import (
     SelfServiceResult,
 )
 from app.models.point import PointInDB
+from app.models.product import ProductInDB
 from app.services.control import ControlService
 from app.services.gift import GiftService
 from app.services.location import LocationService
-from app.services.participant import ParticipantService
+from app.services.participant import (
+    ParticipantService,
+    participant_from_registration_data,
+)
 from app.services.point import PointService
 from app.services.presentation import PresentationService
 from app.services.presentation_checkpoint_link import PresentationCheckpointLinkService
@@ -31,10 +41,28 @@ from app.services.redemption import (
     send_redeem_email,
 )
 from app.utils.control_code_generator import generate_name
+from app.utils.mailer import download_image_as_data_uri
 from app.utils.qr_generator import qr_to_base64
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+async def _get_discount_code_image(
+    product: ProductInDB,
+    discount_code: str | None,
+) -> str | None:
+    image_url = next(
+        (
+            code.image.strip()
+            for code in product.discount_codes
+            if code.code == discount_code and code.image and code.image.strip()
+        ),
+        None,
+    )
+    if image_url is None:
+        return None
+    return await run_in_threadpool(download_image_as_data_uri, image_url)
 
 
 @router.post("/registration", response_model=SelfServiceParticipant)
@@ -49,13 +77,82 @@ async def self_service_registration(register: SelfServiceRegisterRequest):
         )
     find = ParticipantService.get_by_ci_and_birthday(ci=ci, birthday=birthday_datetime)
     if find is None:
-        return HTMLResponse(
-            status_code=status.HTTP_404_NOT_FOUND,
-            content="Participant not found",
-        )
+        if ParticipantService.get_by_control_ci(ci) is not None:
+            return HTMLResponse(
+                status_code=status.HTTP_404_NOT_FOUND,
+                content="Participant not found or CI and birthday do not match",
+            )
+        headers = {
+            "Authorization": APP_USERS_API_TOKEN,
+            "Content-Type": "application/json",
+        }
+        try:
+            response = await run_in_threadpool(
+                requests.post,
+                f"{APP_USERS_API_URL}/{quote(ci, safe='')}",
+                headers=headers,
+                timeout=15,
+            )
+        except requests.RequestException:
+            logger.exception("Event registration service request failed")
+            return HTMLResponse(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                content="Participant not found or CI and birthday do not match.",
+            )
+        if response.status_code == status.HTTP_404_NOT_FOUND:
+            return HTMLResponse(
+                status_code=status.HTTP_404_NOT_FOUND,
+                content="Participant not found or CI and birthday do not match",
+            )
+        if response.status_code != status.HTTP_200_OK:
+            logger.error(
+                "Event registration service returned status %s",
+                response.status_code,
+            )
+            return HTMLResponse(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                content="Event registration service unavailable",
+            )
+        try:
+            data = response.json()
+            remote_birthday = date.fromisoformat(data["birthday"].split("T")[0])
+            remote_ci = data["dni"]
+        except (KeyError, TypeError, ValueError, AttributeError):
+            logger.exception("Invalid response from event registration service")
+            return HTMLResponse(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                content="Invalid response from event registration service",
+            )
+        if remote_ci != ci or remote_birthday != birthday:
+            return HTMLResponse(
+                status_code=status.HTTP_404_NOT_FOUND,
+                content="Participant not found or CI and birthday do not match",
+            )
+        try:
+            find = participant_from_registration_data(data)
+        except (
+            KeyError,
+            TypeError,
+            ValueError,
+            AttributeError,
+            InvalidId,
+            ValidationError,
+        ):
+            logger.exception("Invalid participant data from event registration service")
+            return HTMLResponse(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                content="Invalid response from event registration service",
+            )
+        ParticipantService.insert_many([find], delete_id=False)
     if find.control_code or find.registration:
         control_code = find.control_code
     else:
+        if find.id is None:
+            logger.error("Cannot register participant without an ID")
+            return HTMLResponse(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                content="Failed to finish registration",
+            )
         exist = False
         control_code = ""
         while not exist:
@@ -339,6 +436,7 @@ async def self_service_redeem_reward(
         message="Reward redeemed",
         product_name=product.name,
         discount_code=redeem.discount_code,
+        image=await _get_discount_code_image(product, redeem.discount_code),
         download_url=redeem.download_url,
     )
 
@@ -395,5 +493,6 @@ async def self_service_redeem_gift(
         message="Gift redeemed",
         product_name=product.name,
         discount_code=redeem.discount_code,
+        image=await _get_discount_code_image(product, redeem.discount_code),
         download_url=redeem.download_url,
     )

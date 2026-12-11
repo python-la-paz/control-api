@@ -69,6 +69,7 @@ class SelfServiceResult(Base):
 class SelfServiceRedeem(SelfServiceResult):
     product_name: str = ""
     discount_code: Optional[str] = None
+    image: Optional[str] = None
     download_url: Optional[str] = None
 
 

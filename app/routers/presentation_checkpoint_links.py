@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import HTMLResponse
 
 from app.auth.auth import get_current_active_user
+from app.core.roles import Roles
 from app.models.presentation_checkpoint_link import (
     PresentationCheckpointLink,
     PresentationCheckpointLinkInDB,
@@ -84,6 +85,23 @@ async def update_presentation_checkpoint_link(
 
 
 @router.get(
+    "/{id_presentation}/links",
+    response_model=list[PresentationCheckpointLink],
+)
+async def get_presentation_checkpoint_links(
+    id_presentation: PyObjectId,
+    current_user: Annotated[UserInDB, Depends(get_current_active_user)],
+):
+    find = PresentationService.get(id_presentation)
+    if find is None:
+        return HTMLResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content="Presentation not found",
+        )
+    return PresentationCheckpointLinkService.get_by_presentation(id_presentation)
+
+
+@router.get(
     "/{id_presentation}/generate-links",
     response_model=list[PresentationCheckpointLink],
 )
@@ -106,6 +124,11 @@ async def activate_presentation_checkpoint_link(
     id: PyObjectId,
     current_user: Annotated[UserInDB, Depends(get_current_active_user)],
 ):
+    if Roles.CHECKPOINT not in current_user.roles:
+        return HTMLResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content="User not authorized",
+        )
     find = PresentationCheckpointLinkService.get(id)
     if find is None:
         return HTMLResponse(
@@ -130,6 +153,11 @@ async def deactivate_presentation_checkpoint_link(
     id: PyObjectId,
     current_user: Annotated[UserInDB, Depends(get_current_active_user)],
 ):
+    if Roles.CHECKPOINT not in current_user.roles:
+        return HTMLResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content="User not authorized",
+        )
     find = PresentationCheckpointLinkService.get(id)
     if find is None:
         return HTMLResponse(

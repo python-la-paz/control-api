@@ -1,10 +1,10 @@
-from typing import Annotated, List
+from typing import Annotated, List, Union
 
 from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import HTMLResponse
 
 from app.auth.auth import get_current_active_user
-from app.models.product import Product, ProductInDB
+from app.models.product import DiscountCodeInput, Product, ProductInDB
 from app.models.user import UserInDB
 from app.services.product import ProductService
 from app.utils.mongo_validator import PyObjectId
@@ -89,7 +89,7 @@ async def get_all_enable_to_buy_product(
 @router.post("/{id}/codes", response_model=Product)
 async def add_product_codes(
     id: PyObjectId,
-    codes: List[str],
+    codes: List[Union[str, DiscountCodeInput]],
     current_user: Annotated[UserInDB, Depends(get_current_active_user)],
 ):
     find = ProductService.get(id)

@@ -12,6 +12,7 @@ class Roles:
     SPECIAL_POINT = "special_point"
     REVOCATION = "revocation"
     COMBO = "combo"
+    CHECKPOINT = "checkpoint"
 
     @staticmethod
     def get_roles() -> List[str]:
@@ -25,4 +26,5 @@ class Roles:
             Roles.SPECIAL_POINT,
             Roles.REVOCATION,
             Roles.COMBO,
+            Roles.CHECKPOINT,
         ]

@@ -9,8 +9,14 @@ from app.utils.mongo_validator import PyObjectId
 
 class DiscountCode(Base):
     code: str
+    image: Optional[str] = None
     assigned_to: Optional[str] = None
     date_assigned: Optional[datetime] = None
+
+
+class DiscountCodeInput(Base):
+    code: str
+    image: Optional[str] = None
 
 
 class Product(Base):
