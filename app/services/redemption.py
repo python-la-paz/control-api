@@ -35,7 +35,7 @@ def _deliver(product: ProductInDB, control_code: str) -> str | None:
 
 
 def _download_url(product: ProductInDB) -> str | None:
-    if product.kind == "digital_file" and product.file_url:
+    if product.file_url:
         return product.file_url
     return None
 
